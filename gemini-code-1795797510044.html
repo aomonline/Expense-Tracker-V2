@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>เงินสดคงเหลือรายเดือน</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #F4F7F6; --sf: #FFFFFF; --sf2: #F9FBFA; --ink: #14262A; --mu: #647A7E;
+      --ln: #E2EAEA; --ac: #0D7A71; --ac-soft: #E6F4F2; --neg: #C62828; --neg-soft: #FDECEC;
+      --ok: #2E7D32; --ok-soft: #E8F5E9; --warn: #EF6C00; --shadow: 0 2px 10px rgba(18,38,42,0.04);
+      color-scheme: light;
+    }
+    :root[data-theme="dark"] {
+      --bg: #0E1719; --sf: #162326; --sf2: #1C2C30; --ink: #E8F0F0; --mu: #8FA5A8;
+      --ln: #26393D; --ac: #4CC3B5; --ac-soft: #163331; --neg: #FF8A80; --neg-soft: #381E1E;
+      --ok: #81C784; --ok-soft: #1B3320; --warn: #FFB74D; --shadow: 0 2px 12px rgba(0,0,0,0.25);
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "IBM Plex Sans Thai", system-ui, sans-serif; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; background: var(--sf); border: 1px solid var(--ln); border-radius: 10px; padding: 7px 13px; transition: 0.15s; }
+    button:hover { border-color: var(--ac); color: var(--ac); }
+    button.primary { background: var(--ac); color: #fff; border-color: var(--ac); font-weight: 500; }
+    button.primary:hover { opacity: 0.9; color: #fff; }
+    :focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+
+    /* Top Nav */
+    header { position: sticky; top: 0; z-index: 20; background: var(--sf); border-bottom: 1px solid var(--ln); padding: 10px 16px; }
+    .nav { max-width: 900px; margin: 0 auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .tabs { display: flex; background: var(--bg); padding: 4px; border-radius: 12px; gap: 4px; }
+    .tab { border: none; background: transparent; padding: 6px 14px; border-radius: 8px; font-weight: 500; color: var(--mu); }
+    .tab.active { background: var(--sf); color: var(--ac); box-shadow: var(--shadow); }
+    .sp { flex: 1; }
+    .sync-badge { font-size: 12px; padding: 4px 10px; border-radius: 20px; background: var(--sf2); color: var(--mu); border: 1px solid var(--ln); display: flex; align-items: center; gap: 6px; }
+    .sync-badge.ok { color: var(--ok); border-color: var(--ok-soft); background: var(--ok-soft); }
+    .sync-badge.err { color: var(--neg); border-color: var(--neg-soft); background: var(--neg-soft); }
+
+    main { max-width: 900px; margin: 0 auto; padding: 20px 16px 80px; }
+    .card { background: var(--sf); border: 1px solid var(--ln); border-radius: 16px; padding: 20px; box-shadow: var(--shadow); margin-bottom: 20px; }
+
+    /* Month Controls & Hero */
+    .mbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .mbar input[type=month], .mbar select { border: 1px solid var(--ln); background: var(--sf); border-radius: 10px; padding: 6px 12px; font-weight: 500; }
+    .hero { text-align: center; padding: 12px 0 20px; border-bottom: 1px solid var(--ln); }
+    .hero small { color: var(--mu); font-size: 14px; }
+    #left { font-size: clamp(40px, 10vw, 68px); font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--ac); margin: 6px 0; }
+    #left.neg { color: var(--neg); }
+    .sub { color: var(--mu); font-size: 13px; margin-top: 4px; }
+    .tot { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding-top: 16px; text-align: center; }
+    .tot div { background: var(--sf2); padding: 10px; border-radius: 12px; border: 1px solid var(--ln); }
+    .tot b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .tot small { color: var(--mu); font-size: 12px; }
+
+    /* Section Header */
+    .sh { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--ln); }
+    .sh h2 { margin: 0; font-size: 17px; font-weight: 600; }
+    .sh .s { font-weight: 600; color: var(--ac); font-variant-numeric: tabular-nums; }
+
+    /* Bank Checklist */
+    .bkr { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--ln); border-radius: 12px; margin-bottom: 8px; background: var(--sf2); transition: 0.2s; }
+    .bkr.paid { opacity: 0.6; background: var(--ok-soft); border-color: transparent; }
+    .bkr.paid .bname { text-decoration: line-through; }
+    .bkr input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--ok); cursor: pointer; flex-shrink: 0; }
+    .bkr .info { flex: 1; min-width: 0; }
+    .bkr .bname { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .bkr .nt2 { font-size: 12px; color: var(--mu); margin-top: 2px; }
+    .bkr .amt { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+    .bkr .need { color: var(--neg); }
+    .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 500; }
+    .badge.ok { background: var(--ok); color: #fff; }
+    .badge.inst { background: var(--ac-soft); color: var(--ac); }
+    .badge.last { background: var(--warn); color: #fff; }
+
+    /* Rows */
+    .r { display: grid; grid-template-columns: 1fr 90px 100px 100px 115px 32px; grid-template-areas: "n bk b a inst x" "nt nt nt nt nt ."; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--ln); align-items: end; }
+    .r:last-of-type { border-bottom: none; }
+    .r input { width: 100%; min-width: 0; border: 1px solid var(--ln); background: var(--sf2); border-radius: 8px; padding: 6px 8px; font-size: 14px; }
+    .r input:focus { background: var(--sf); border-color: var(--ac); outline: none; }
+    .r .n { grid-area: n; font-weight: 500; }
+    .r .bk { grid-area: bk; }
+    .r label.b { grid-area: b; }
+    .r label.a { grid-area: a; }
+    .r .inst { grid-area: inst; }
+    .r .x { grid-area: x; padding: 6px 0; border: none; background: transparent; color: var(--mu); }
+    .r .x:hover { color: var(--neg); }
+    .r .nt { grid-area: nt; font-size: 13px; color: var(--mu); background: transparent; border-style: dashed; }
+    .r label small, .r .inst small { display: block; font-size: 11px; color: var(--mu); margin-bottom: 2px; }
+    .r input.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .r.est .a input { background: transparent; border-style: dashed; }
+    .inst-box { display: flex; align-items: center; gap: 4px; }
+    .inst-box input { text-align: center; padding: 6px 4px; }
+    .add { margin-top: 10px; color: var(--ac); border-style: dashed; width: 100%; padding: 9px; font-weight: 500; }
+
+    /* Dashboard */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+    .kpi { background: var(--sf); border: 1px solid var(--ln); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); }
+    .kpi small { color: var(--mu); font-size: 12px; display: block; }
+    .kpi b { font-size: 20px; font-variant-numeric: tabular-nums; display: block; margin-top: 4px; }
+    .chart-box { position: relative; height: 300px; width: 100%; }
+
+    /* Dialog */
+    dialog { max-width: 520px; width: calc(100% - 32px); background: var(--sf); color: var(--ink); border: 1px solid var(--ln); border-radius: 16px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+    dialog::backdrop { background: rgba(0,0,0,0.45); backdrop-filter: blur(2px); }
+    dialog h3 { margin: 0 0 10px; }
+    dialog label { display: block; margin: 10px 0 4px; font-size: 13px; font-weight: 500; }
+    dialog input[type=text], dialog input[type=password], dialog textarea { width: 100%; border: 1px solid var(--ln); background: var(--sf2); border-radius: 8px; padding: 8px 10px; }
+    dialog textarea { height: 150px; font: 12px/1.4 monospace; }
+    .msg { font-size: 13px; margin-top: 8px; min-height: 18px; color: var(--ac); }
+    .hidden { display: none !important; }
+
+    @media (max-width: 680px) {
+      .tot, .kpi-grid { grid-template-columns: 1fr 1fr; }
+      .r { grid-template-columns: 1fr 1fr 32px; grid-template-areas: "n n x" "bk inst inst" "b a a" "nt nt nt"; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="nav">
+    <div class="tabs">
+      <button class="tab active" data-tab="monthly">รายเดือน</button>
+      <button class="tab" data-tab="dashboard">ภาพรวมรายปี</button>
+    </div>
+    <span class="sp"></span>
+    <span id="syncStatus" class="sync-badge">ออฟไลน์ (เครื่องนี้)</span>
+    <button id="btnSync" title="ซิงค์ข้อมูลกับ Google Sheets">↻ ซิงค์</button>
+    <button id="btnTheme" title="สลับโหมดมืด/สว่าง">◐</button>
+    <button id="btnSettings" title="ตั้งค่าเชื่อมต่อ Google Sheets">⚙️</button>
+  </div>
+</header>
+
+<main>
+  <!-- VIEW 1: MONTHLY -->
+  <div id="view-monthly">
+    <div class="mbar">
+      <button id="pv" aria-label="เดือนก่อน">‹</button>
+      <input type="month" id="mo">
+      <button id="nx" aria-label="เดือนถัดไป">›</button>
+      <span class="sp"></span>
+      <button id="xb">คัดลอกลง Sheet</button>
+      <button id="bk">สำรองข้อมูล</button>
+    </div>
+
+    <div class="card">
+      <div class="hero">
+        <small id="ml"></small>
+        <div id="left">฿0</div>
+        <div class="sub" id="pd"></div>
+        <div class="sub" id="est"></div>
+      </div>
+      <div class="tot" id="tot"></div>
+    </div>
+
+    <div class="card">
+      <div class="sh">
+        <h2>โอนเงินตามบัญชีธนาคาร</h2>
+        <span class="s" id="bs"></span>
+      </div>
+      <div id="bank"></div>
+    </div>
+
+    <div id="app"></div>
+  </div>
+
+  <!-- VIEW 2: ANNUAL DASHBOARD -->
+  <div id="view-dashboard" class="hidden">
+    <div class="mbar">
+      <label style="font-weight:600">เลือกปี:</label>
+      <select id="dashYear"></select>
+    </div>
+    <div class="kpi-grid" id="kpiGrid"></div>
+    <div class="card">
+      <div class="sh"><h2>เปรียบเทียบรายรับ vs รายจ่ายรายเดือน</h2></div>
+      <div class="chart-box"><canvas id="chartIncExp"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="sh"><h2>เงินออมสะสมตลอดทั้งปี</h2></div>
+      <div class="chart-box"><canvas id="chartSav"></canvas></div>
+    </div>
+  </div>
+</main>
+
+<!-- Settings Dialog -->
+<dialog id="dSet">
+  <h3>⚙️ ตั้งค่าเชื่อมต่อ Google Sheets</h3>
+  <p class="sub">วาง Web App URL ที่ได้จากการ Deploy Google Apps Script เพื่อซิงค์ข้อมูลข้ามอุปกรณ์</p>
+  <label>Google Apps Script Web App URL</label>
+  <input type="text" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec">
+  <label>รหัส PIN (ต้องตรงกับ APP_PIN ใน Code.gs)</label>
+  <input type="password" id="cfgPin" placeholder="เช่น 1234">
+  <div class="mbar" style="margin-top:16px; margin-bottom:0">
+    <button class="primary" id="saveCfg">บันทึกและดึงข้อมูล</button>
+    <span class="sp"></span>
+    <button onclick="dSet.close()">ปิด</button>
+  </div>
+  <div class="msg" id="cfgMsg"></div>
+</dialog>
+
+<!-- Backup Dialog -->
+<dialog id="dg">
+  <h3>สำรอง / นำเข้าข้อมูล (JSON)</h3>
+  <textarea id="ta"></textarea>
+  <div class="mbar" style="margin-top:10px; margin-bottom:0">
+    <button id="cp">คัดลอก</button>
+    <button id="im">นำเข้า</button>
+    <input type="file" id="fi" accept=".json,.txt" style="width:160px">
+    <span class="sp"></span>
+    <button onclick="dg.close()">ปิด</button>
+  </div>
+  <div class="msg" id="mg"></div>
+</dialog>
+
+<!-- Export Dialog -->
+<dialog id="dx">
+  <h3>คัดลอกไป Excel / Google Sheet</h3>
+  <div class="mbar">
+    <select id="xs"><option value="m">เดือนที่เปิดอยู่</option><option value="a">ทุกเดือน</option></select>
+  </div>
+  <textarea id="xt" readonly></textarea>
+  <div class="mbar" style="margin-top:10px; margin-bottom:0">
+    <button class="primary" id="xc">คัดลอก</button>
+    <span class="sp"></span>
+    <button onclick="dx.close()">ปิด</button>
+  </div>
+  <div class="msg" id="xm"></div>
+</dialog>
+
+<script>
+const K = "cash-left-v2", CFG_K = "cash-left-cfg";
+const $ = s => document.querySelector(s);
+const TYPES = [["inc","รายรับ"],["fix","ค่าใช้จ่ายคงที่"],["card","บัตรเครดิต"],["sav","เงินออม"]];
+const SEED = [
+  ["inc","เงินเดือน","Bay",74000],["fix","ค่างวดบ้าน","KTB",20100],
+  ["card","KTC","KTB",1656],["card","TTB","TTB",3000],["card","UOB One","TMRW",10000],
+  ["sav","เบี้ยประกัน","Dime",18500],["sav","เก็บเงินไปเที่ยว/คอนเสิร์ต","Dime",3000]
+];
+
+let S = { months: {} };
+let CFG = { url: "", pin: "", theme: "light" };
+let cur = new Date().toISOString().slice(0, 7);
+let syncTimer = null, chart1 = null, chart2 = null;
+
+try { S = JSON.parse(localStorage.getItem(K)) || S; } catch(e) {}
+try { CFG = { ...CFG, ...JSON.parse(localStorage.getItem(CFG_K)) }; } catch(e) {}
+
+const uid = () => Math.random().toString(36).slice(2, 9);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = n => (Number(n)||0).toLocaleString("th-TH", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const has = v => v !== "" && v != null;
+const val = v => parseFloat(String(v).replace(/,/g, "")) || 0;
+const eff = r => has(r.a) ? val(r.a) : val(r.b);
+
+// Theme
+function applyTheme() {
+  document.documentElement.setAttribute("data-theme", CFG.theme);
+}
+applyTheme();
+$("#btnTheme").onclick = () => {
+  CFG.theme = CFG.theme === "dark" ? "light" : "dark";
+  localStorage.setItem(CFG_K, JSON.stringify(CFG));
+  applyTheme();
+  if (!$("#view-dashboard").classList.contains("hidden")) renderDashboard();
+};
+
+// Save & Cloud Sync
+function setSyncUI(text, cls = "") {
+  const el = $("#syncStatus");
+  el.textContent = text;
+  el.className = "sync-badge " + cls;
+}
+
+function saveLocal() {
+  try { localStorage.setItem(K, JSON.stringify(S)); } catch(e) {}
+  if (CFG.url) {
+    setSyncUI("รอซิงค์...");
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(pushCloud, 1500);
+  }
+}
+
+async function pullCloud() {
+  if (!CFG.url) return;
+  setSyncUI("กำลังโหลด...");
+  try {
+    const res = await fetch(`${CFG.url}?pin=${encodeURIComponent(CFG.pin || "")}`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "โหลดไม่สำเร็จ");
+    if (Object.keys(data.months || {}).length > 0) {
+      S.months = data.months;
+      localStorage.setItem(K, JSON.stringify(S));
+    }
+    setSyncUI("ซิงค์แล้ว", "ok");
+    render();
+  } catch (err) {
+    setSyncUI("ซิงค์ผิดพลาด", "err");
+    console.error(err);
+  }
+}
+
+async function pushCloud() {
+  if (!CFG.url) return;
+  setSyncUI("กำลังบันทึก...");
+  try {
+    const res = await fetch(CFG.url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ pin: CFG.pin, months: S.months })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "บันทึกไม่สำเร็จ");
+    setSyncUI("บันทึกขึ้นชีตแล้ว", "ok");
+  } catch (err) {
+    setSyncUI("บันทึกไม่สำเร็จ", "err");
+    console.error(err);
+  }
+}
+
+// Auto-carryover & Installment Logic
+function ensure(m) {
+  if (S.months[m]) {
+    if (!S.months[m].paidBanks) S.months[m].paidBanks = {};
+    return;
+  }
+  const prevKey = Object.keys(S.months).filter(k => k < m).sort().pop();
+  let newRows = [];
+  if (prevKey) {
+    S.months[prevKey].rows.forEach(r => {
+      if (r.t === "inc" && val(r.b) <= 0) return; // ไม่ยกยอดรายได้พิเศษ
+      const ic = val(r.ic), it = val(r.it);
+      // ตรวจสอบงวดผ่อนอัตโนมัติ
+      if (it > 0) {
+        if (ic >= it) return; // ผ่อนครบแล้ว ตัดออกอัตโนมัติ
+        newRows.push({ ...r, id: uid(), a: "", ic: ic + 1, it });
+      } else {
+        newRows.push({ ...r, id: uid(), a: "" });
+      }
+    });
+  } else {
+    newRows = SEED.map(([t, n, bank, b]) => ({ id: uid(), t, n, bank, b, a: "", ic: "", it: "", note: "" }));
+  }
+  S.months[m] = { rows: newRows, paidBanks: {} };
+  saveLocal();
+}
+
+function render() {
+  ensure(cur);
+  $("#mo").value = cur;
+  const rows = S.months[cur].rows;
+  $("#app").innerHTML = TYPES.map(([t, l]) => `
+    <div class="card">
+      <div class="sh"><h2>${l}</h2><span class="s" id="s-${t}"></span></div>
+      ${rows.filter(r => r.t === t).map(r => {
+        const ic = val(r.ic), it = val(r.it);
+        const instBadge = it > 0 ? (ic >= it ? `<span class="badge last">งวดสุดท้าย!</span>` : `<span class="badge inst">งวด ${ic}/${it}</span>`) : "";
+        return `
+        <div class="r ${!has(r.a) ? "est" : ""}" data-id="${r.id}">
+          <input class="n" data-f="n" placeholder="ชื่อรายการ" value="${esc(r.n)}">
+          <input class="bk" data-f="bank" placeholder="ธนาคาร" value="${esc(r.bank)}">
+          <label class="b"><small>งบ</small><input class="num" data-f="b" inputmode="decimal" value="${esc(r.b)}"></label>
+          <label class="a"><small>จริง</small><input class="num" data-f="a" inputmode="decimal" placeholder="${esc(r.b)}" value="${esc(r.a)}"></label>
+          <div class="inst">
+            <small>งวดผ่อน ${instBadge}</small>
+            <div class="inst-box">
+              <input data-f="ic" inputmode="numeric" placeholder="งวด" value="${esc(r.ic)}">
+              <span>/</span>
+              <input data-f="it" inputmode="numeric" placeholder="รวม" value="${esc(r.it)}">
+            </div>
+          </div>
+          <button class="x" data-x aria-label="ลบ">✕</button>
+          <input class="nt" data-f="note" placeholder="หมายเหตุเพิ่มเติม..." value="${esc(r.note)}">
+        </div>`;
+      }).join("")}
+      <button class="add" data-add="${t}">+ เพิ่ม${l}</button>
+    </div>
+  `).join("");
+  calc();
+}
+
+function calc() {
+  const mObj = S.months[cur];
+  const rows = mObj.rows, T = {};
+  TYPES.forEach(([t]) => T[t] = rows.filter(r => r.t === t).reduce((s, r) => s + eff(r), 0));
+  TYPES.forEach(([t]) => { const e = $("#s-" + t); if (e) e.textContent = "฿" + fmt(T[t]); });
+
+  const left = T.inc - T.fix - T.card - T.sav;
+  const [y, m] = cur.split("-").map(Number);
+  const d = new Date(y, m, 0).getDate();
+
+  $("#left").textContent = (left < 0 ? "−" : "") + "฿" + fmt(Math.abs(left));
+  $("#left").classList.toggle("neg", left < 0);
+  $("#ml").textContent = "เงินสดคงเหลือ · " + new Date(y, m - 1, 1).toLocaleDateString("th-TH", { month: "long", year: "numeric" });
+  $("#pd").textContent = `เฉลี่ยใช้ได้วันละ ฿${fmt(Math.round(left / d * 100) / 100)} (หาร ${d} วัน)`;
+
+  const out = rows.filter(r => r.t !== "inc"), est = out.filter(r => !has(r.a)).length;
+  $("#est").textContent = est ? `รายจ่าย ${est} จาก ${out.length} รายการยังเป็นยอดงบ (คาดการณ์)` : "รายจ่ายทุกรายการเป็นยอดจริงครบแล้ว";
+  $("#tot").innerHTML = TYPES.map(([t, l]) => `<div><small>${t === "inc" ? "" : "− "}${l}</small><b>฿${fmt(T[t])}</b></div>`).join("");
+
+  // Bank Transfer Checklist
+  const B = new Map();
+  rows.forEach(r => {
+    const k = (r.bank || "").trim() || "ไม่ระบุบัญชี", l = k.toLowerCase();
+    if (!B.has(l)) B.set(l, { k, l, inc: 0, fix: 0, card: 0, sav: 0 });
+    B.get(l)[r.t] += eff(r);
+  });
+  const L = [...B.values()].map(o => ({ ...o, pay: o.fix + o.card + o.sav })).filter(o => o.inc || o.pay).sort((a, b) => b.pay - a.pay);
+  let need = 0;
+  $("#bank").innerHTML = L.map(o => {
+    const diff = o.pay - o.inc;
+    if (diff > 0) need += diff;
+    const isPaid = !!(mObj.paidBanks && mObj.paidBanks[o.l]);
+    const detail = [o.inc ? "รับ ฿" + fmt(o.inc) : "", o.fix ? "คงที่ ฿" + fmt(o.fix) : "", o.card ? "บัตร ฿" + fmt(o.card) : "", o.sav ? "ออม ฿" + fmt(o.sav) : ""].filter(Boolean).join(" · ");
+    return `
+      <label class="bkr ${isPaid ? "paid" : ""}">
+        <input type="checkbox" data-bank="${esc(o.l)}" ${isPaid ? "checked" : ""}>
+        <div class="info">
+          <div class="bname">${esc(o.k)} ${isPaid ? '<span class="badge ok">โอนแล้ว</span>' : ''}</div>
+          <div class="nt2">${detail}</div>
+        </div>
+        <div class="amt ${diff > 0 ? "need" : ""}">${diff > 0 ? "ต้องโอนเข้า" : "เหลือ"} ฿${fmt(Math.abs(diff))}</div>
+      </label>`;
+  }).join("");
+  $("#bs").textContent = need ? "รวมต้องโอนเข้า ฿" + fmt(need) : "ครบถ้วน";
+}
+
+// Annual Dashboard
+function renderDashboard() {
+  const years = [...new Set(Object.keys(S.months).map(m => m.slice(0, 4)))].sort().reverse();
+  if (!years.length) years.push(cur.slice(0, 4));
+  const sel = $("#dashYear");
+  const curY = sel.value && years.includes(sel.value) ? sel.value : years[0];
+  sel.innerHTML = years.map(y => `<option value="${y}" ${y === curY ? "selected" : ""}>ปี ${y}</option>`).join("");
+
+  const labels = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
+  const incArr = [], expArr = [], savCumArr = [];
+  let totInc = 0, totExp = 0, totSav = 0;
+
+  for (let i = 1; i <= 12; i++) {
+    const mk = `${curY}-${String(i).padStart(2, "0")}`;
+    const rows = S.months[mk]?.rows || [];
+    const inc = rows.filter(r => r.t === "inc").reduce((s, r) => s + eff(r), 0);
+    const exp = rows.filter(r => r.t === "fix" || r.t === "card").reduce((s, r) => s + eff(r), 0);
+    const sav = rows.filter(r => r.t === "sav").reduce((s, r) => s + eff(r), 0);
+    totInc += inc; totExp += exp; totSav += sav;
+    incArr.push(inc); expArr.push(exp); savCumArr.push(totSav);
+  }
+
+  const netLeft = totInc - totExp - totSav;
+  $("#kpiGrid").innerHTML = `
+    <div class="kpi"><small>รายรับรวมทั้งปี</small><b style="color:var(--ac)">฿${fmt(totInc)}</b></div>
+    <div class="kpi"><small>รายจ่ายรวม (คงที่+บัตร)</small><b style="color:var(--neg)">฿${fmt(totExp)}</b></div>
+    <div class="kpi"><small>เงินออมสะสมทั้งปี</small><b style="color:var(--ok)">฿${fmt(totSav)}</b></div>
+    <div class="kpi"><small>เงินสดคงเหลือสุทธิ</small><b>฿${fmt(netLeft)}</b></div>
+  `;
+
+  const txtColor = getComputedStyle(document.documentElement).getPropertyValue("--mu").trim();
+  if (chart1) chart1.destroy();
+  chart1 = new Chart($("#chartIncExp"), {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [
+        { label: "รายรับ", data: incArr, backgroundColor: "#0D7A71", borderRadius: 6 },
+        { label: "รายจ่าย (คงที่+บัตร)", data: expArr, backgroundColor: "#E57373", borderRadius: 6 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: txtColor } } }, scales: { x: { ticks: { color: txtColor } }, y: { ticks: { color: txtColor } } } }
+  });
+
+  if (chart2) chart2.destroy();
+  chart2 = new Chart($("#chartSav"), {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{ label: "เงินออมสะสม (บาท)", data: savCumArr, borderColor: "#2E7D32", backgroundColor: "rgba(46,125,50,0.12)", fill: true, tension: 0.3 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: txtColor } } }, scales: { x: { ticks: { color: txtColor } }, y: { ticks: { color: txtColor } } } }
+  });
+}
+
+// Event Listeners
+$("#app").addEventListener("input", e => {
+  const row = e.target.closest(".r"); if (!row) return;
+  const r = S.months[cur].rows.find(x => x.id === row.dataset.id);
+  const f = e.target.dataset.f;
+  r[f] = e.target.value;
+  if (f === "a") row.classList.toggle("est", !has(r.a));
+  if (f === "b" && !has(r.a)) row.querySelector(".a input").placeholder = r.b;
+  calc(); saveLocal();
+});
+
+$("#app").addEventListener("click", e => {
+  const x = e.target.closest("[data-x]"), a = e.target.closest("[data-add]");
+  if (x) {
+    const id = x.closest(".r").dataset.id;
+    S.months[cur].rows = S.months[cur].rows.filter(r => r.id !== id);
+    saveLocal(); render();
+  }
+  if (a) {
+    const id = uid();
+    S.months[cur].rows.push({ id, t: a.dataset.add, n: "", bank: "", b: "", a: "", ic: "", it: "", note: "" });
+    saveLocal(); render();
+    document.querySelector(`[data-id="${id}"] .n`).focus();
+  }
+});
+
+$("#bank").addEventListener("change", e => {
+  const bk = e.target.dataset.bank; if (!bk) return;
+  if (!S.months[cur].paidBanks) S.months[cur].paidBanks = {};
+  S.months[cur].paidBanks[bk] = e.target.checked;
+  calc(); saveLocal();
+});
+
+// Tabs
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    const isDash = btn.dataset.tab === "dashboard";
+    $("#view-monthly").classList.toggle("hidden", isDash);
+    $("#view-dashboard").classList.toggle("hidden", !isDash);
+    if (isDash) renderDashboard();
+  };
+});
+$("#dashYear").onchange = renderDashboard;
+
+// Month Nav
+const go = d => { const [y, m] = cur.split("-").map(Number), n = new Date(y, m - 1 + d, 1); cur = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0"); render(); };
+$("#pv").onclick = () => go(-1); $("#nx").onclick = () => go(1);
+$("#mo").onchange = e => { if (e.target.value) { cur = e.target.value; render(); } };
+
+// Settings & Sync
+$("#btnSettings").onclick = () => { $("#cfgUrl").value = CFG.url; $("#cfgPin").value = CFG.pin; $("#cfgMsg").textContent = ""; dSet.showModal(); };
+$("#saveCfg").onclick = async () => {
+  CFG.url = $("#cfgUrl").value.trim();
+  CFG.pin = $("#cfgPin").value.trim();
+  localStorage.setItem(CFG_K, JSON.stringify(CFG));
+  $("#cfgMsg").textContent = "บันทึกการตั้งค่าแล้ว กำลังเชื่อมต่อ...";
+  await pullCloud();
+  dSet.close();
+};
+$("#btnSync").onclick = () => CFG.url ? pullCloud() : $("#btnSettings").click();
+
+// Backup & Export
+$("#bk").onclick = () => { $("#ta").value = JSON.stringify(S); $("#mg").textContent = ""; dg.showModal(); };
+$("#cp").onclick = async () => { await navigator.clipboard.writeText($("#ta").value); $("#mg").textContent = "คัดลอกแล้ว"; };
+function imp(t) { try { const o = JSON.parse(t); if (!o?.months) throw 0; S = o; saveLocal(); render(); dg.close(); } catch(e) { $("#mg").textContent = "ข้อมูล JSON ไม่ถูกต้อง"; } }
+$("#im").onclick = () => imp($("#ta").value);
+$("#fi").onchange = e => { const f = e.target.files[0]; if (f) f.text().then(imp); };
+
+const TL = Object.fromEntries(TYPES);
+function tsv(all) {
+  const ms = all ? Object.keys(S.months).sort() : [cur];
+  const c = v => String(v ?? "").replace(/[\t\r\n]+/g, " ");
+  const L = [["เดือน","ประเภท","รายการ","ธนาคาร","งบ","จริง","ใช้คำนวณ","งวดปัจจุบัน","งวดทั้งหมด","หมายเหตุ"]];
+  ms.forEach(m => S.months[m].rows.forEach(r => L.push([m, TL[r.t], r.n, r.bank, has(r.b)?val(r.b):"", has(r.a)?val(r.a):"", eff(r), r.ic??"", r.it??"", r.note])));
+  return L.map(a => a.map(c).join("\t")).join("\n");
+}
+const xr = () => { $("#xt").value = tsv($("#xs").value === "a"); $("#xm").textContent = ""; };
+$("#xb").onclick = () => { xr(); dx.showModal(); };
+$("#xs").onchange = xr;
+$("#xc").onclick = async () => { await navigator.clipboard.writeText($("#xt").value); $("#xm").textContent = "คัดลอกแล้ว ไปวางในชีตได้เลย"; };
+
+// Init
+render();
+if (CFG.url) pullCloud();
+</script>
+</body>
+</html>
